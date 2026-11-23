@@ -715,6 +715,237 @@ def has_top_level_specifier(tokens: List[Token], spec: str) -> bool:
     return False
 
 
+_PROJECT_MARKERS = (
+    ".git",
+    ".clang-format",
+    "Makefile",
+    "CMakeLists.txt",
+    "meson.build",
+    "configure",
+)
+
+
+def _get_stop_dirs() -> Set[Path]:
+    stop_dirs = {
+        Path(d).resolve()
+        for d in ("/", "/tmp", "/var", "/var/tmp", "/home", "/usr", "/etc", "/root")
+    }
+    try:
+        stop_dirs.add(Path.home().resolve())
+    except Exception:
+        pass
+    return stop_dirs
+
+
+def _is_tests_target_dir(root_path: Path) -> bool:
+    """Return True if a scanned root directory itself is a tests/ directory or inside one."""
+    if root_path.name == "tests":
+        return True
+    if not root_path.is_absolute() and "tests" in root_path.parts:
+        return True
+    try:
+        resolved = root_path.resolve()
+    except Exception:
+        return False
+    if resolved.name == "tests":
+        return True
+
+    stop_dirs = _get_stop_dirs()
+    curr = resolved
+    found_tests = False
+    while curr != curr.parent and curr not in stop_dirs:
+        if any((curr / marker).exists() for marker in _PROJECT_MARKERS):
+            return found_tests
+        if curr.name == "tests":
+            found_tests = True
+        curr = curr.parent
+    return False
+
+
+def is_in_tests_dir(path: Path, project_root: Optional[Path] = None) -> bool:
+    if project_root is not None:
+        try:
+            if project_root.is_dir() and _is_tests_target_dir(project_root):
+                return True
+            in_root = False
+            try:
+                rel = path.relative_to(project_root)
+                in_root = True
+                rel_parts = rel.parts if path.is_dir() else rel.parent.parts
+                if "tests" in rel_parts:
+                    return True
+            except ValueError:
+                pass
+            try:
+                res_path = path.resolve()
+                res_root = project_root.resolve()
+                rel_res = res_path.relative_to(res_root)
+                in_root = True
+                rel_res_parts = (
+                    rel_res.parts if res_path.is_dir() else rel_res.parent.parts
+                )
+                if "tests" in rel_res_parts:
+                    return True
+            except ValueError:
+                pass
+            if in_root:
+                return False
+        except Exception:
+            pass
+
+    if not path.is_absolute():
+        parts = path.parts if path.is_dir() else path.parent.parts
+        if "tests" in parts:
+            return True
+
+    try:
+        resolved = path.resolve()
+        curr = resolved if resolved.is_dir() else resolved.parent
+    except Exception:
+        return "tests" in path.parent.parts
+
+    stop_dirs = _get_stop_dirs()
+    found_tests = False
+    while curr != curr.parent and curr not in stop_dirs:
+        if any((curr / marker).exists() for marker in _PROJECT_MARKERS):
+            return found_tests
+        if curr.name == "tests":
+            found_tests = True
+        curr = curr.parent
+    return found_tests
+
+
+def _find_header_in_dir(base_dir: Path, header_name: str) -> bool:
+    try:
+        if not base_dir.is_dir():
+            return False
+        if (base_dir / header_name).is_file():
+            return True
+        for root, dirs, files in os.walk(base_dir):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d != "tests"]
+            if header_name in files and (Path(root) / header_name).is_file():
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _has_ancestor_project_marker(start_dir: Path, stop_dirs: Set[Path], max_steps: int) -> bool:
+    curr = start_dir
+    for _ in range(max_steps):
+        if curr == curr.parent or curr in stop_dirs:
+            break
+        if any((curr / marker).exists() for marker in _PROJECT_MARKERS):
+            return True
+        curr = curr.parent
+    return False
+
+
+def header_exists_on_disk(
+    source_path: Optional[Union[Path, str]],
+    header_name: Optional[str] = None,
+    target_files: Optional[Iterable[Path]] = None,
+    project_root: Optional[Path] = None,
+) -> bool:
+    """Check whether a corresponding header file exists on disk for a given source file."""
+    if not source_path:
+        return False
+    path = Path(source_path)
+    if not header_name:
+        header_name = f"{path.stem}.h"
+
+    try:
+        local_cand = path.parent / header_name
+        if local_cand.is_file() and not is_in_tests_dir(local_cand, project_root):
+            return True
+    except Exception:
+        pass
+
+    try:
+        p_res = path.resolve() if path.exists() else (Path.cwd() / path).resolve()
+    except Exception:
+        return False
+
+    source_dir = p_res.parent
+    stop_dirs = _get_stop_dirs()
+    root_res: Optional[Path] = None
+    if project_root is not None:
+        try:
+            if project_root.is_dir():
+                root_res = project_root.resolve()
+        except Exception:
+            root_res = None
+
+    ancestors: List[Path] = []
+    curr = source_dir
+    for step in range(5):
+        if curr == curr.parent or curr in stop_dirs:
+            break
+        ancestors.append(curr)
+        if any((curr / marker).exists() for marker in _PROJECT_MARKERS):
+            break
+        if root_res is not None and curr == root_res:
+            if not _has_ancestor_project_marker(curr.parent, stop_dirs, 4 - step):
+                break
+        if curr.parent in stop_dirs or curr.parent == curr:
+            break
+        curr = curr.parent
+
+    if root_res is not None and root_res in ancestors:
+        parent = root_res.parent
+        if parent != root_res and parent not in stop_dirs:
+            if root_res.name in ("src", "source", "sources") and parent not in ancestors:
+                ancestors.append(parent)
+            else:
+                for inc_dir in ("include", "includes", "inc"):
+                    if _find_header_in_dir(parent / inc_dir, header_name):
+                        return True
+
+    if target_files:
+        anc_set = set(ancestors)
+        for p in target_files:
+            try:
+                if (
+                    p.name != header_name
+                    or not p.is_file()
+                    or is_in_tests_dir(p, project_root)
+                ):
+                    continue
+                p_resolved = p.resolve()
+                h_parent = p_resolved.parent
+                if h_parent in anc_set or h_parent == source_dir / "src":
+                    return True
+                for anc in ancestors:
+                    try:
+                        rel = p_resolved.relative_to(anc)
+                        if rel.parts and rel.parts[0] in ("include", "includes", "inc"):
+                            return True
+                    except ValueError:
+                        continue
+            except Exception:
+                pass
+
+    try:
+        src_cand = source_dir / "src" / header_name
+        if src_cand.is_file() and not is_in_tests_dir(src_cand, project_root):
+            return True
+    except Exception:
+        pass
+
+    for anc in ancestors:
+        try:
+            cand = anc / header_name
+            if cand.is_file() and not is_in_tests_dir(cand, project_root):
+                return True
+        except Exception:
+            pass
+        for inc_dir in ("include", "includes", "inc"):
+            if _find_header_in_dir(anc / inc_dir, header_name):
+                return True
+
+    return False
+
+
 class StyleChecker:
     def __init__(
         self,
@@ -727,6 +958,7 @@ class StyleChecker:
         max_indent_level: int = 3,
         max_decls_per_line: int = 1,
         max_casts: int = 0,
+        project_root: Optional[Path] = None,
     ):
         self.target_files = target_files
         self.max_func_lines = max_func_lines
@@ -737,6 +969,7 @@ class StyleChecker:
         self.max_indent_level = max_indent_level
         self.max_decls_per_line = max_decls_per_line
         self.max_casts = max_casts
+        self.project_root = project_root
         self.project_casts: List[Tuple[str, int, str]] = []
         self._checked_files: Set[Path] = set()
         self._finalized: bool = False
@@ -804,6 +1037,8 @@ class StyleChecker:
         """Pre-scan all files to collect typedef names for accurate cast and decl checking."""
         is_known = lambda name: is_c_type(name, self.known_typedefs)
         for path in self.target_files:
+            if is_in_tests_dir(path, self.project_root):
+                continue
             data = self._get_file_data(path)
             if data is None:
                 continue
@@ -842,6 +1077,10 @@ class StyleChecker:
 
     def check_file(self, path: Path):
         self._checked_files.add(path)
+        if is_in_tests_dir(path, self.project_root):
+            if self.target_files and self._checked_files >= set(self.target_files):
+                self.finalize_violations()
+            return
         filepath_str = str(path)
         is_header = path.suffix == ".h"
         is_source = path.suffix == ".c"
@@ -1641,7 +1880,7 @@ class StyleChecker:
 
     def _check_casts(self, code_tokens: List[Token], filepath_str: str):
         """Rule 1.1 cast (MUST): 0 explicit C casts allowed anywhere in code."""
-        if any(part == "tests" for part in Path(filepath_str).parts):
+        if is_in_tests_dir(Path(filepath_str), self.project_root):
             return
         n = len(code_tokens)
         for i, tok in enumerate(code_tokens):
@@ -2581,7 +2820,9 @@ class StyleChecker:
                         if Path(inc_target).name == header_name:
                             includes_own_header = True
                             break
-            if not includes_own_header:
+            if not includes_own_header and header_exists_on_disk(
+                path, header_name, self.target_files, project_root=self.project_root
+            ):
                 self.add_violation(
                     "1.9 fun.proto.layout",
                     "Error",
@@ -3589,18 +3830,28 @@ def main():
         sys.stderr.write(f"Error: path '{args.path}' does not exist\n")
         sys.exit(1)
 
+    project_root: Optional[Path] = root_path if root_path.is_dir() else None
     target_files: List[Path] = []
     if root_path.is_file():
-        if not root_path.name.startswith(".") and root_path.suffix in (".c", ".h"):
+        if (
+            not root_path.name.startswith(".")
+            and root_path.suffix in (".c", ".h")
+            and not is_in_tests_dir(root_path)
+        ):
             target_files.append(root_path)
     else:
-        for root, dirs, files in os.walk(root_path):
-            dirs[:] = [d for d in dirs if not d.startswith(".")]
-            for f in files:
-                if not f.startswith("."):
-                    p = Path(root) / f
-                    if p.suffix in (".c", ".h"):
-                        target_files.append(p)
+        if not _is_tests_target_dir(root_path):
+            for root, dirs, files in os.walk(root_path):
+                dirs[:] = [
+                    d for d in dirs if not d.startswith(".") and d != "tests"
+                ]
+                for f in files:
+                    if not f.startswith("."):
+                        p = Path(root) / f
+                        if p.suffix in (".c", ".h") and not is_in_tests_dir(
+                            p, project_root
+                        ):
+                            target_files.append(p)
 
     target_files.sort()
 
@@ -3617,6 +3868,7 @@ def main():
         max_indent_level=args.max_indent_level,
         max_decls_per_line=args.max_decls_per_line,
         max_casts=args.max_casts,
+        project_root=project_root,
     )
     checker.collect_global_info()
 

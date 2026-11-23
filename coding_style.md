@@ -16,7 +16,7 @@ This document lists all the coding style rules checked by `src/style_checker.py`
 | `1.6`   | `fun.len`                 | Error    | Function body must not exceed 30 lines (configurable via `--max-func-lines`, `--line`, or `--lines`)                 |
 | `1.7`   | `fun.proto.void`          | Error    | Prototypes with no arguments MUST specify void                                                                       |
 | `1.8`   | `else_if.indent`          | Error    | `else if` must appear on the same line                                                                               |
-| `1.9`   | `fun.proto.layout`        | Error    | Exported function prototypes must appear in header files, not source files; source files must include their header   |
+| `1.9`   | `fun.proto.layout`        | Error    | Exported function prototypes must appear in header files, not source files; source files must include their header if it exists |
 | `1.10`  | `fun.sep.line`            | Error    | Function definitions must be separated by one empty line                                                             |
 | `1.11`  | `gcc.builtins`            | Error    | No GCC builtins (`__builtin_*`)                                                                                      |
 | `1.12`  | `cpp.guard`               | Error    | Header guards format (`#ifndef`, `#define`, `#endif` comment)                                                        |
@@ -55,6 +55,8 @@ This document lists all the coding style rules checked by `src/style_checker.py`
 
 ## Detailed Rules by Category
 
+Files under `tests/` directories are excluded from all error and warning checks.
+
 ### 1. Errors (1.X)
 
 - **`1.1 cast` (Error)**: Explicit C casts (e.g., `(int)x`) are forbidden, with the allowed cast budget configurable via `--max-casts` (default 0). The limit applies across all checked non-test files; files under `tests/` are excluded from counting and violations.
@@ -65,7 +67,7 @@ This document lists all the coding style rules checked by `src/style_checker.py`
 - **`1.6 fun.len` (Error)**: Function bodies must not exceed 30 lines (configurable via `--max-func-lines`, `--line`, or `--lines`).
 - **`1.7 fun.proto.void` (Error)**: Functions taking no arguments must explicitly specify `void` in their parameter list (e.g., `int foo(void)`).
 - **`1.8 else_if.indent` (Error)**: `else if` must be placed on the same line.
-- **`1.9 fun.proto.layout` (Error)**: Prototypes of exported functions must be in header files, not source files; source files defining exported functions must include their corresponding header.
+- **`1.9 fun.proto.layout` (Error)**: Prototypes of exported functions must be in header files, not source files; source files defining exported functions must include their corresponding header when that header exists on disk.
 - **`1.10 fun.sep.line` (Error)**: Function definitions must be separated by exactly one empty line.
 - **`1.11 gcc.builtins` (Error)**: Builtin GCC functions (prefixed with `__builtin_`) must not be used.
 - **`1.12 cpp.guard` (Error)**: Header files must be protected with header guards conforming to `#ifndef GUARD_`, `#define GUARD_`, and `#endif /* ! GUARD_ */`.

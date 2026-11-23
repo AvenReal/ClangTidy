@@ -44,7 +44,7 @@ rm ~/.local/bin/style_checker
 
 ```text
 .
-├── README.md                          # Project overview, usage, and test instructions
+├── README.md                          # Project overview, usage, and test instructions, You are here
 ├── coding_style.md                    # Complete specification of all Error (1.x) and Warning (2.x) rules
 └── src/
     └── style_checker.py               # Main CLI style checker and C structural analyzer
@@ -68,7 +68,7 @@ or
 style_checker [OPTIONS] /path/to/project/
 ```
 
-`<path>` can be either a root directory (scanned recursively for `.c` and `.h` files, skipping dotfiles/directories) or a single `.c`/`.h` file.
+`<path>` can be either a root directory (scanned recursively for `.c` and `.h` files, skipping dotfiles/directories and `tests/` directories) or a single `.c`/`.h` file (outside `tests/`).
 
 ### Options
 
@@ -133,7 +133,7 @@ All 36 Error rules result in a non-zero exit status (`1`) if violated:
 - `1.6 fun.len`: Function body must not exceed 30 lines (configurable via `--max-func-lines`, `--line`, or `--lines`)
 - `1.7 fun.proto.void`: Function prototypes with no arguments must explicitly specify `void`
 - `1.8 else_if.indent`: `else if` must appear on the same line
-- `1.9 fun.proto.layout`: Exported function prototypes must appear in header files, not source files; source files must include their header
+- `1.9 fun.proto.layout`: Exported function prototypes must appear in header files, not source files; source files must include their header when it exists
 - `1.10 fun.sep.line`: Function definitions must be separated by one empty line
 - `1.11 gcc.builtins`: No GCC builtins (`__builtin_*`)
 - `1.12 cpp.guard`: Header guards format (`#ifndef`, `#define`, `#endif` comment)
