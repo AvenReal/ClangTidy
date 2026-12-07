@@ -6,38 +6,51 @@ A standalone static analysis style checker for C projects (`.c` and `.h` files),
 
 ## Overview
 
-`src/style_checker.py` recursively scans a target directory (or checks a single `.c`/`.h` file) against 42 coding style rules partitioned into:
+`src/coding_style.sh` recursively scans a target directory (or checks a single `.c`/`.h` file) against 42 coding style rules partitioned into:
 
 - **Errors (`1.1` – `1.36`)**: Mandatory style rules (`[[Error]]`) that cause a non-zero exit status (`1`).
 - **Warnings (`2.1` – `2.6`)**: Advisory style rules (`[[Warning]]`) that do not fail the exit code (`0` when no errors are present) and can be suppressed with `--ignore-warnings`.
 
-Violations are reported with file locations and contextual descriptions formatted for terminal inspection.
+`src/conventional_commits.sh` validates commit messages against the [Conventional Commits v1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#summary) specification. Every rule break is an Error (`[[Error]]`) and causes exit status `1` (`0` otherwise).
+
+Violations are reported with locations and contextual descriptions formatted for terminal inspection.
 
 ## Installation
 
-### As a python script
+### As a standalone script
 
 ```sh
-curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/style_checker.py ./style_checker.py
+curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/coding_style.sh -o ./coding_style.sh
+chmod +x ./coding_style.sh
+curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/conventional_commits.sh -o ./conventional_commits.sh
+chmod +x ./conventional_commits.sh
 ```
 
 ### As a shell command
 
 ```sh
-curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/style_checker.py ~/.local/bin/style_checker
+curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/coding_style.sh -o ~/.local/bin/coding_style
+chmod +x ~/.local/bin/coding_style
+curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/conventional_commits.sh -o ~/.local/bin/conventional_commits
+chmod +x ~/.local/bin/conventional_commits
 ```
 
-### As a git precommit
+### As git hooks
+
+For coding style checks on `pre-commit`, and commit message checks on `commit-msg` (where Git passes the commit message file as `$1`) (scripts must be installed as shell commands in order for this to work):
 
 ```sh
-curl https://raw.githubusercontent.com/AvenReal/ClangTidy/refs/heads/master/src/style_checker.py ~/.local/bin/style_checker
-echo "style_checker [list of arguments] ./" >> ./git/hooks/pre-commit
+echo "coding_style [list of arguments] ./" >> .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+
+echo 'conventional_commits "$1"' >> .git/hooks/commit-msg
+chmod +x .git/hooks/commit-msg
 ```
 
 ### Uninstall
 
 ```sh
-rm ~/.local/bin/style_checker
+rm ~/.local/bin/coding_style ~/.local/bin/conventional_commits
 ```
 
 ## Directory Layout
@@ -45,9 +58,11 @@ rm ~/.local/bin/style_checker
 ```text
 .
 ├── README.md                          # Project overview, usage, and test instructions, You are here
-├── coding_style.md                    # Complete specification of all Error (1.x) and Warning (2.x) rules
+├── coding_style.md                    # Complete specification of all coding style Error (1.x) and Warning (2.x) rules
+├── conventional_commits.md            # Complete specification of all Conventional Commits Error (1.x) rules
 └── src/
-    └── style_checker.py               # Main CLI style checker and C structural analyzer
+    ├── coding_style.sh                # Main CLI style checker and C structural analyzer
+    └── conventional_commits.sh        # Conventional Commits v1.0.0 commit message checker
 ```
 
 ## Dependencies
@@ -56,16 +71,16 @@ rm ~/.local/bin/style_checker
 
 ## CLI Usage
 
-### As a python script
+### Coding Style (`src/coding_style.sh`)
 
 ```sh
-python3 path/to/style_checker.py [OPTIONS] /path/to/project/
+./src/coding_style.sh [OPTIONS] /path/to/project/
 ```
 
 or
 
 ```sh
-style_checker [OPTIONS] /path/to/project/
+python3 src/coding_style.sh [OPTIONS] /path/to/project/
 ```
 
 `<path>` can be either a root directory (scanned recursively for `.c` and `.h` files, skipping dotfiles/directories and `tests/` directories) or a single `.c`/`.h` file (outside `tests/`).
@@ -83,43 +98,53 @@ style_checker [OPTIONS] /path/to/project/
 | `--max-indent-level`, `--max-indent N`               | `3`     | Maximum indentation depth in units of 4 spaces (`2.2 indent.level`)        |
 | `--max-decls-per-line`, `--max-decls N`              | `1`     | Maximum declarations on a single line outside `for` (`1.17 decl.single`)   |
 | `--max-casts N`                                      | `0`     | Maximum explicit C casts across non-test source/header files (`1.1 cast`)  |
-| `--IgnoreW`, `--ignore-w`                            | `False` | Suppress all warning checks (`2.x`)                                        |
+| `--ignore-warnings`, `--ignore-w`                    | `False` | Suppress all warning checks (`2.x`)                                        |
 
 ### Examples
 
 Run all checks on a directory:
 
 ```bash
-python3 src/style_checker.py path/to/c_project
+./src/coding_style.sh path/to/c_project
 ```
 
 Run checks on a single source file:
 
 ```bash
-python3 src/style_checker.py path/to/c_project/main.c
+./src/coding_style.sh path/to/c_project/main.c
 ```
 
 Run checks with warnings suppressed and custom cast budget:
 
 ```bash
-python3 src/style_checker.py --IgnoreW --max-casts 2 path/to/c_project
+./src/coding_style.sh --ignore-warnings --max-casts 2 path/to/c_project
 ```
 
 Configure custom function length limits:
 
 ```bash
-python3 src/style_checker.py --max-func-lines 40 --warn-func-lines 30 path/to/c_project
+./src/coding_style.sh --max-func-lines 40 --warn-func-lines 30 path/to/c_project
 ```
+
+### Conventional Commits (`src/conventional_commits.sh`)
+
+```sh
+./src/conventional_commits.sh "feat(parser): add array support"
+./src/conventional_commits.sh .git/COMMIT_EDITMSG
+./src/conventional_commits.sh --head
+```
+
+See [conventional_commits.md](conventional_commits.md) for all Conventional Commits rules and options.
 
 ### Exit Codes
 
-- `0`: Clean run or warnings only (no Errors found).
+- `0`: Clean run or warnings only (no Errors found; `conventional_commits.sh` has no warnings).
 - `1`: One or more Errors found.
 - `2`: Invalid command-line arguments or syntax.
 
 ## Rules Summary
 
-See [coding_style.md](coding_style.md) for the complete specification of all 42 rules.
+See [coding_style.md](coding_style.md) for the complete specification of all 42 coding style rules, and [conventional_commits.md](conventional_commits.md) for all Conventional Commits rules.
 
 ### Standard Errors (`1.1` – `1.36`)
 

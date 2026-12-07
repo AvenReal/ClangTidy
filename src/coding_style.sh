@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
+#!/bin/sh
+''''exec python3 "$0" "$@" # '''
 """
-style_checker.py - Coding Style Checker.
+coding_style.sh - Coding Style Checker.
 
 Checks the validity of the coding style based on Coding Style Standard (v1.0.0).
 """

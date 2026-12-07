@@ -1,6 +1,6 @@
 # Coding Style Guide
 
-This document lists all the coding style rules checked by `src/style_checker.py` along with their short descriptions.
+This document lists all the coding style rules checked by `src/coding_style.sh` along with their short descriptions.
 
 ---
 
@@ -109,7 +109,7 @@ Files under `tests/` directories are excluded from all error and warning checks.
 
 ## CLI Options
 
-`src/style_checker.py` supports the following command-line options:
+`src/coding_style.sh` supports the following command-line options:
 
 - `path`: Target file or directory to recursively scan for `.c` and `.h` files.
 - `--line <N>`, `--lines <N>`, `--max-func-lines <N>`: Maximum function length for error (default: `30`).
