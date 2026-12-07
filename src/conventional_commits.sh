@@ -143,6 +143,11 @@ def preprocess_commit_message(
 
 
 class ConventionalCommitChecker:
+    PREFIX_FORMAT_HINT = (
+        "format as '<type>(<scope>): <description>' or '<type>: <description>' "
+        "(optional '!' before ':', no whitespace in 'type(scope):', e.g. 'feat(api): add feature')"
+    )
+
     def __init__(
         self,
         raw_message: str,
@@ -155,7 +160,7 @@ class ConventionalCommitChecker:
         self.source_name = source_name
         self.strip_comments = strip_comments
         self.allowed_types: Optional[Set[str]] = (
-            {t.lower() for t in allowed_types} if allowed_types is not None else None
+            set(allowed_types) if allowed_types is not None else None
         )
         self.ignore_merge = ignore_merge
         self.violations: List[RuleViolation] = []
@@ -195,7 +200,7 @@ class ConventionalCommitChecker:
                 "1.2 header.type",
                 "Commit header must be prefixed with a valid type noun",
                 1,
-                f"Invalid commit type '{type_part}': type must not contain whitespace",
+                f"Invalid commit type '{type_part}': type must not contain whitespace; {self.PREFIX_FORMAT_HINT}",
             )
             return
 
@@ -208,29 +213,44 @@ class ConventionalCommitChecker:
             )
             return
 
-        if self.allowed_types is not None and type_part.lower() not in self.allowed_types:
+        if self.allowed_types is not None and type_part not in self.allowed_types:
             allowed_list = ", ".join(sorted(self.allowed_types))
-            self.add_violation(
-                "1.2 header.type",
-                "Commit header must be prefixed with a valid type noun",
-                1,
-                f"Commit type '{type_part}' is not in allowed types ({allowed_list})",
-            )
+            if any(t.lower() == type_part.lower() for t in self.allowed_types):
+                self.add_violation(
+                    "1.2 header.type",
+                    "Commit header must be prefixed with a valid type noun",
+                    1,
+                    f"Commit type '{type_part}' has invalid case; allowed types are case-sensitive ({allowed_list})",
+                )
+            else:
+                self.add_violation(
+                    "1.2 header.type",
+                    "Commit header must be prefixed with a valid type noun",
+                    1,
+                    f"Commit type '{type_part}' is not in allowed types ({allowed_list})",
+                )
 
     def _validate_scope(self, scope_inner: str) -> None:
-        if scope_inner.strip() == "":
+        if scope_inner == "":
             self.add_violation(
                 "1.3 header.scope",
                 "Optional scope must be a non-empty noun enclosed in parentheses immediately after type",
                 1,
                 "Scope inside '()' must not be empty",
             )
+        elif scope_inner.strip() == "":
+            self.add_violation(
+                "1.3 header.scope",
+                "Optional scope must be a non-empty noun enclosed in parentheses immediately after type",
+                1,
+                f"Scope '({scope_inner})' must not be empty or contain whitespace; {self.PREFIX_FORMAT_HINT}",
+            )
         elif any(c.isspace() for c in scope_inner):
             self.add_violation(
                 "1.3 header.scope",
                 "Optional scope must be a non-empty noun enclosed in parentheses immediately after type",
                 1,
-                f"Scope '({scope_inner})' must not contain whitespace",
+                f"Scope '({scope_inner})' must not contain whitespace; {self.PREFIX_FORMAT_HINT}",
             )
         elif not SCOPE_RE.match(scope_inner) or not any(
             c.isalnum() for c in scope_inner
@@ -257,7 +277,7 @@ class ConventionalCommitChecker:
                 "1.2 header.type",
                 "Commit header must be prefixed with a valid type noun",
                 1,
-                "Leading whitespace before commit type is not allowed",
+                f"Leading whitespace before commit type is not allowed; {self.PREFIX_FORMAT_HINT}",
             )
             header = header.lstrip()
 
@@ -266,7 +286,7 @@ class ConventionalCommitChecker:
                 "1.5 header.separator",
                 "Type/scope prefix must be followed immediately by ': '",
                 1,
-                "Missing ': <description>' separator in commit header",
+                f"Missing ': <description>' separator in commit header; {self.PREFIX_FORMAT_HINT}",
             )
             return
 
@@ -279,14 +299,14 @@ class ConventionalCommitChecker:
                     "1.4 header.breaking",
                     "Optional '!' breaking-change indicator must appear immediately before ':'",
                     1,
-                    "Whitespace between '!' and ':' is not allowed",
+                    f"Whitespace between '!' and ':' is not allowed; {self.PREFIX_FORMAT_HINT}",
                 )
             else:
                 self.add_violation(
                     "1.5 header.separator",
                     "Type/scope prefix must be followed immediately by ': '",
                     1,
-                    "Whitespace before ':' is not allowed",
+                    f"Whitespace before ':' is not allowed; {self.PREFIX_FORMAT_HINT}",
                 )
             prefix = stripped_prefix
 
@@ -297,7 +317,7 @@ class ConventionalCommitChecker:
                     "1.4 header.breaking",
                     "Optional '!' breaking-change indicator must appear immediately before ':'",
                     1,
-                    "Whitespace before '!' is not allowed",
+                    f"Whitespace before '!' is not allowed; {self.PREFIX_FORMAT_HINT}",
                 )
                 p_no_bang = p_no_bang.rstrip()
             if "!" in p_no_bang:
@@ -333,15 +353,21 @@ class ConventionalCommitChecker:
                         "1.3 header.scope",
                         "Optional scope must be a non-empty noun enclosed in parentheses immediately after type",
                         1,
-                        "Whitespace between commit type and '(' is not allowed",
+                        f"Whitespace between commit type and '(' is not allowed; {self.PREFIX_FORMAT_HINT}",
                     )
                 self._validate_scope(scope_inner)
             else:
+                malformed_msg = f"Malformed scope syntax in header prefix '{p_no_bang}'"
+                if any(c.isspace() for c in p_no_bang):
+                    malformed_msg = (
+                        f"Malformed scope syntax in header prefix '{p_no_bang}' "
+                        f"(whitespace is not allowed); {self.PREFIX_FORMAT_HINT}"
+                    )
                 self.add_violation(
                     "1.3 header.scope",
                     "Optional scope must be a non-empty noun enclosed in parentheses immediately after type",
                     1,
-                    f"Malformed scope syntax in header prefix '{p_no_bang}'",
+                    malformed_msg,
                 )
                 type_guess = re.split(r"[()]", p_no_bang, maxsplit=1)[0].strip()
                 if type_guess:
@@ -960,7 +986,7 @@ def main() -> None:
     type_group.add_argument(
         "--allowed-types",
         default=None,
-        help="Comma-separated list of allowed commit types (e.g. feat,fix,docs,chore)",
+        help="Comma-separated list of allowed commit types, case-sensitive (e.g. feat,fix,docs,chore)",
     )
     type_group.add_argument(
         "--angular-types",
