@@ -148,7 +148,7 @@ class ConventionalCommitChecker:
         raw_message: str,
         source_name: str = "<commit-msg>",
         strip_comments: bool = False,
-        allowed_types: Optional[Sequence[str]] = None,
+        allowed_types: Optional[Sequence[str]] = DEFAULT_ANGULAR_TYPES,
         ignore_merge: bool = False,
     ):
         self.raw_message = raw_message
@@ -956,15 +956,21 @@ def main() -> None:
         action="store_true",
         help="Strip git '#' comment lines and scissor diff sections before checking",
     )
-    parser.add_argument(
+    type_group = parser.add_mutually_exclusive_group()
+    type_group.add_argument(
         "--allowed-types",
         default=None,
         help="Comma-separated list of allowed commit types (e.g. feat,fix,docs,chore)",
     )
-    parser.add_argument(
+    type_group.add_argument(
         "--angular-types",
         action="store_true",
-        help="Restrict commit types to standard Angular/commitlint types",
+        help="Restrict commit types to standard Angular/commitlint types (default)",
+    )
+    type_group.add_argument(
+        "--any-type",
+        action="store_true",
+        help="Allow any valid noun commit type instead of restricting to standard types",
     )
     parser.add_argument(
         "--ignore-merge",
@@ -1004,8 +1010,10 @@ def main() -> None:
     if sources_specified > 1:
         parser.error("Specify only one commit message source (target, --file, --message, or --head)")
 
-    allowed_types: Optional[List[str]] = None
-    if args.allowed_types is not None:
+    allowed_types: Optional[List[str]] = list(DEFAULT_ANGULAR_TYPES)
+    if args.any_type:
+        allowed_types = None
+    elif args.allowed_types is not None:
         allowed_types = [t.strip() for t in args.allowed_types.split(",") if t.strip()]
         if not allowed_types:
             parser.error("--allowed-types must contain at least one non-empty type")

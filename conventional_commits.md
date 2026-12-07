@@ -23,7 +23,7 @@ Every rule break is treated as an **Error** (there are **no warnings**). Any vio
 | Rule ID | Rule Name               | Severity | Short Description                                                                                       |
 | ------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------------------- |
 | `1.1`   | `commit.empty`          | Error    | Commit message MUST NOT be empty or whitespace-only                                                     |
-| `1.2`   | `header.type`           | Error    | Commit header MUST start with a valid non-empty type noun (configurable via `--allowed-types`)          |
+| `1.2`   | `header.type`           | Error    | Commit header MUST start with a valid allowed type noun (standard types by default; configurable via `--allowed-types` / `--any-type`) |
 | `1.3`   | `header.scope`          | Error    | Optional scope MUST be a non-empty noun in parentheses `(...)` immediately after type                   |
 | `1.4`   | `header.breaking`       | Error    | Optional `!` breaking-change indicator MUST appear immediately before `:` (after optional scope)        |
 | `1.5`   | `header.separator`      | Error    | Type/scope/`!` prefix MUST be followed immediately by a colon and a single space `: `                   |
@@ -42,8 +42,8 @@ All checked rule breaks are **Errors (`1.X`)**:
 
 - **`1.1 commit.empty` (Error)**: A commit message must not be empty, whitespace-only, or consist solely of git comment lines.
   - Invalid: `""`, `"   \n"`, `"# Please enter the commit message..."`
-- **`1.2 header.type` (Error)**: The commit header (line 1) must begin at column 1 with a valid type noun (`feat`, `fix`, `docs`, `chore`, etc.) with no leading blank lines, leading whitespace, spaces inside the type, or non-noun symbols/leading digits. Types are case-insensitive unless restricted, and may be limited to a specific set via `--allowed-types` or `--angular-types`.
-  - Invalid: `": add feature"`, `" feat: add feature"`, `"123: add feature"`, `"feat fix: add feature"`, `"feat_1: add feature"`
+- **`1.2 header.type` (Error)**: The commit header (line 1) must begin at column 1 with a valid allowed type noun with no leading blank lines, leading whitespace, spaces inside the type, or non-noun symbols/leading digits. By default, commit types are restricted (case-insensitively) to the standard Conventional Commits / Angular types (`feat`, `fix`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, `perf`, `test`, `revert`), and may be customized via `--allowed-types` or relaxed to any valid noun via `--any-type`.
+  - Invalid: `": add feature"`, `" feat: add feature"`, `"123: add feature"`, `"feat fix: add feature"`, `"feat_1: add feature"`, `"yay: test"`
   - Valid: `"feat: add feature"`, `"fix: resolve crash"`, `"FEAT: add feature"`, `"docs: update README"`
 - **`1.3 header.scope` (Error)**: An optional scope may follow the type and must consist of a single non-empty noun/identifier enclosed in parentheses `(...)` immediately after the type (no space before `(`, no empty `()`, no whitespace inside parentheses, no unmatched/nested parentheses, and no multiple scopes).
   - Invalid: `"feat(): add feature"`, `"feat (api): add feature"`, `"feat(my api): add feature"`, `"feat(api: add feature"`, `"feat(a)(b): add feature"`
@@ -116,8 +116,9 @@ Per Conventional Commits v1.0.0:
 - `-m <msg>`, `--message <msg>`: Check the specified commit message string directly.
 - `--head`: Check the latest commit message (`HEAD`) in the current git repository.
 - `--strip-comments`: Strip git `#` comment lines and scissor diff sections (automatically enabled for `.git/COMMIT_EDITMSG` and similar git edit files).
-- `--allowed-types <types>`: Comma-separated list of allowed commit types (e.g., `feat,fix,docs,chore`).
-- `--angular-types`: Restrict commit types to standard Angular/commitlint types (`feat`, `fix`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, `perf`, `test`, `revert`).
+- `--allowed-types <types>`: Comma-separated list of allowed commit types (e.g., `feat,fix,docs,chore`), overriding the default standard types.
+- `--angular-types`: Restrict commit types to standard Angular/commitlint types (`feat`, `fix`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, `perf`, `test`, `revert`) (enabled by default).
+- `--any-type`: Allow any valid noun commit type instead of restricting to the default standard types.
 - `--ignore-merge`: Ignore auto-generated git merge commit messages starting with `Merge `.
 
 ### Exit Codes
