@@ -40,10 +40,10 @@ chmod +x ~/.local/bin/conventional_commits
 For coding style checks on `pre-commit`, and commit message checks on `commit-msg` (where Git passes the commit message file as `$1`) (scripts must be installed as shell commands in order for this to work):
 
 ```sh
-echo "coding_style [list of arguments] ./" >> .git/hooks/pre-commit
+echo "~/.local/bin/coding_style [list of arguments] ./" >> .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 
-echo 'conventional_commits "$1"' >> .git/hooks/commit-msg
+echo '~/.local/bin/conventional_commits "$1"' >> .git/hooks/commit-msg
 chmod +x .git/hooks/commit-msg
 ```
 
